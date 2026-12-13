@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>matching-engine-sim</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: ui-monospace, monospace; background: #101418; color: #d8dee6; margin: 0; padding: 2rem; }
+    h1 { font-size: 1.1rem; letter-spacing: .08em; text-transform: uppercase; color: #7aa2f7; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; max-width: 900px; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th, td { text-align: right; padding: .2rem .5rem; }
+    th { color: #8b98a5; border-bottom: 1px solid #26303a; }
+    .bid { color: #5fd38d; }
+    .ask { color: #ff7b72; }
+    #trades { max-height: 320px; overflow: auto; }
+    #status { color: #8b98a5; margin-bottom: 1rem; }
+    button { background: #1f2731; color: #d8dee6; border: 1px solid #33414f; padding: .4rem .8rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>matching-engine-sim</h1>
+  <div id="status">connecting…</div>
+  <div class="grid">
+    <section>
+      <h2>Order book</h2>
+      <table>
+        <thead><tr><th>price</th><th>qty</th></tr></thead>
+        <tbody id="asks"></tbody>
+      </table>
+      <hr style="border-color:#26303a" />
+      <table>
+        <thead><tr><th>price</th><th>qty</th></tr></thead>
+        <tbody id="bids"></tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Trades</h2>
+      <button id="generate">Generate synthetic orders</button>
+      <div id="trades"><table><tbody id="trade-rows"></tbody></table></div>
+    </section>
+  </div>
+  <script>
+    const symbol = "SYN";
+    const status = document.getElementById("status");
+    const asks = document.getElementById("asks");
+    const bids = document.getElementById("bids");
+    const tradeRows = document.getElementById("trade-rows");
+
+    function row(price, qty, cls) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td class="${cls}">${price}</td><td>${qty}</td>`;
+      return tr;
+    }
+
+    async function refreshBook() {
+      const response = await fetch(`/book/${symbol}`);
+      const book = await response.json();
+      asks.replaceChildren(...book.asks.map(([p, q]) => row(p, q, "ask")));
+      bids.replaceChildren(...book.bids.map(([p, q]) => row(p, q, "bid")));
+    }
+
+    function onEvent(event) {
+      if (event.event === "trade") {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${event.trade_id}</td><td>${event.price}</td><td>${event.quantity}</td><td>${event.taker_side}</td>`;
+        tradeRows.prepend(tr);
+      }
+      if (["trade", "rested", "maker_filled", "cancelled"].includes(event.event)) refreshBook();
+    }
+
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${proto}://${location.host}/ws`);
+      socket.onopen = () => { status.textContent = "streaming order and trade events"; };
+      socket.onclose = () => { status.textContent = "disconnected, retrying…"; setTimeout(connect, 1500); };
+      socket.onmessage = (message) => onEvent(JSON.parse(message.data));
+    }
+
+    document.getElementById("generate").addEventListener("click", async () => {
+      await fetch("/synthetic/50", { method: "POST" });
+    });
+
+    connect();
+    refreshBook();
+  </script>
+</body>
+</html>

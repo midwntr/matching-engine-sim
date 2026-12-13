@@ -1,0 +1,4 @@
+# Optional: only needed for the WebSocket API and static UI.
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
